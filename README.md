@@ -4,6 +4,8 @@
 
 [![Deploy with Clawnify](https://app.clawnify.com/deploy-button.svg)](https://app.clawnify.com/deploy?repo=clawnify/OpenAdsReport)
 
+Part of the [Clawnify v1 library](https://www.clawnify.com/v1/ppc-reporting?utm_source=github&utm_medium=readme&utm_campaign=OpenAdsReport): working internal apps you add to your workspace and adapt to your business.
+
 A cross-platform ads dashboard for **Meta Ads** and **Google Ads**. The app
 owns every calculation and exposes the results as a clean JSON API — the same
 surface that powers the UI is what Clawnify makes available to agents (via MCP/API)
