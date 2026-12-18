@@ -5,7 +5,11 @@
 
 import type { Issue, Metrics, Platform } from "./providers/types";
 
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+/** OpenRouter's address for this workspace. The platform sets OPENROUTER_BASE_URL
+ *  to the EU address when the workspace keeps its AI processing in the EU; the
+ *  fallback is for running outside Clawnify only. */
+export const openRouterBase = (configured: string | null | undefined) =>
+  (configured ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "");
 const MODEL = "google/gemini-3.1-flash-lite";
 
 export interface HintContext {
@@ -42,9 +46,9 @@ Be decisive and specific — no hedging, no theory. Respond ONLY with JSON:
 {"issues":[{"title":"short headline","detail":"what's wrong and why it hurts, with the numbers","action":"the exact fix to apply","severity":"high|medium|low"}]}
 If the account looks healthy, return fewer issues (even an empty array).`;
 
-export async function aiHints(apiKey: string, ctx: HintContext): Promise<Issue[] | null> {
+export async function aiHints(apiKey: string, base: string, ctx: HintContext): Promise<Issue[] | null> {
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({

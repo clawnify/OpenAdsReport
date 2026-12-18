@@ -13,6 +13,9 @@ export type Bindings = {
   // The D1 warehouse binding (env.DB) is read by @clawnify/db through the
   // initDB middleware createApp({ db: true }) installs, so it isn't named here.
   OPENROUTER_API_KEY?: string;
+  /** Set by the platform next to the key: OpenRouter's EU address when the
+   *  workspace keeps its AI processing in the EU, the global one otherwise. */
+  OPENROUTER_BASE_URL?: string;
   /** Days of daily rows the warehouse keeps (default 730). */
   ADS_RETENTION_DAYS?: string;
   // Local-dev fallbacks:
