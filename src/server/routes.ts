@@ -13,7 +13,7 @@ import type { AccountSummary, Issue, Platform, PortfolioReport } from "./provide
 import { connectedProviders, getProvider } from "./providers";
 import { deriveIssues, resolveRange, sumMetrics } from "./metrics";
 import { describe, secret } from "@clawnify/connections";
-import { aiHints } from "./ai";
+import { aiHints, openRouterBase } from "./ai";
 import { REQUIRES } from "./requires";
 import type { Bindings } from "./env";
 import { sampleAccountRefs, sampleAccountReport, samplePortfolio, samplePreviewReport, sampleRecipeData } from "./sample";
@@ -37,7 +37,7 @@ async function hintsFor(
 ): Promise<Issue[]> {
   const key = secret("OPENROUTER_API_KEY", env);
   if (!key) return fallback;
-  const ai = await aiHints(key, {
+  const ai = await aiHints(key, openRouterBase(secret("OPENROUTER_BASE_URL", env)), {
     accountName: acc.name,
     platform: acc.platform,
     currency: acc.currency,
@@ -254,13 +254,14 @@ api.get("/api/report", async (c) => {
   const accountId = c.req.query("account_id");
   const platform = c.req.query("platform") as Platform | undefined;
   const apiKey = secret("OPENROUTER_API_KEY", c.env);
+  const base = openRouterBase(secret("OPENROUTER_BASE_URL", c.env));
   const providers = await connectedProviders(c.env);
 
   try {
     if (providers.length === 0) {
       // Preview mode: the sample account's platform must match the recipe.
       const report = samplePreviewReport(range, accountId || undefined, recipe.platforms);
-      return c.json(await generateReport(recipe.id, report, apiKey, sampleRecipeData(recipe.id, report, range)));
+      return c.json(await generateReport(recipe.id, report, apiKey, base, sampleRecipeData(recipe.id, report, range)));
     }
 
     if (!maySpendQuota(c)) {
@@ -309,7 +310,7 @@ api.get("/api/report", async (c) => {
               : { audit: await provider.auditData(accountId, range).catch(() => null) },
     );
 
-    const doc = await generateReport(recipe.id, report, apiKey, read.data);
+    const doc = await generateReport(recipe.id, report, apiKey, base, read.data);
     // A reused pull is still a real answer, just not a fresh one — say so
     // rather than implying the numbers were fetched a moment ago.
     return c.json(read.fresh ? doc : { ...doc, reusedData: true, dataNote: read.note });

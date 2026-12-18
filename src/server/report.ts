@@ -106,7 +106,6 @@ interface Analysis {
   recommendations: { text: string; priority: "P0" | "P1" | "P2" }[];
 }
 
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = "google/gemini-3.1-flash-lite";
 
 const SYSTEM = (reportName: string) => `You are a senior paid-media analyst writing a ${reportName} report for a client.
@@ -138,9 +137,9 @@ function snapshot(report: AccountReport): string {
   return lines.join("\n");
 }
 
-async function aiAnalysis(apiKey: string, reportName: string, user: string): Promise<Analysis | null> {
+async function aiAnalysis(apiKey: string, base: string, reportName: string, user: string): Promise<Analysis | null> {
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -307,7 +306,7 @@ const finish = (analysis: Analysis, sections: Section[], fixes?: Block) => {
 
 // ── Account Audit (scored when audit data is available) ──────────────────────
 
-async function buildAccountAudit(report: AccountReport, apiKey: string | null, audit: AuditData | null): Promise<ReportDoc> {
+async function buildAccountAudit(report: AccountReport, apiKey: string | null, base: string, audit: AuditData | null): Promise<ReportDoc> {
   const currency = report.account.currency;
   const scored: ScoredAudit | null = audit ? scoreAudit(report, audit) : null;
 
@@ -317,7 +316,7 @@ async function buildAccountAudit(report: AccountReport, apiKey: string | null, a
       .map((c) => `- ${c.name}: ${c.score === null ? "no data" : `${Math.round(c.score)} (${c.rating})`} — ${c.detail}`)
       .join("\n") + `\nOverall score: ${scored.score}/100 (${scored.rating}).`;
   }
-  const aiResult = apiKey ? await aiAnalysis(apiKey, "Account Audit", user) : null;
+  const aiResult = apiKey ? await aiAnalysis(apiKey, base, "Account Audit", user) : null;
   const analysis = aiResult ?? heuristicAnalysis(report, scored);
 
   // Health from the audit score when we have one, else the ROAS bands.
@@ -388,7 +387,7 @@ async function buildAccountAudit(report: AccountReport, apiKey: string | null, a
 
 // ── Search Terms (Google) ────────────────────────────────────────────────────
 
-async function buildSearchTerms(report: AccountReport, apiKey: string | null, terms: SearchTermRow[]): Promise<ReportDoc> {
+async function buildSearchTerms(report: AccountReport, apiKey: string | null, base: string, terms: SearchTermRow[]): Promise<ReportDoc> {
   const currency = report.account.currency;
   const waste = summarizeWaste(terms);
   const wastePct = waste.analyzed > 0 ? (waste.wasted / waste.analyzed) * 100 : 0;
@@ -399,7 +398,7 @@ async function buildSearchTerms(report: AccountReport, apiKey: string | null, te
     `Top search terms by cost (${terms.length} analyzed, ${money(waste.wasted, currency)} of ${money(waste.analyzed, currency)} spent on zero-conversion terms):`,
     ...terms.slice(0, 25).map((t) => `- "${t.term}" [${t.matchType.toLowerCase()}] ${money(t.spend, currency)}, ${Math.round(t.clicks)} clicks, ${t.conversions.toFixed(1)} conv (${t.campaign})`),
   ].join("\n");
-  const aiResult = apiKey ? await aiAnalysis(apiKey, "Search Term Waste Audit", user) : null;
+  const aiResult = apiKey ? await aiAnalysis(apiKey, base, "Search Term Waste Audit", user) : null;
 
   const negatives = waste.wastedTerms.slice(0, 20);
   const analysis: Analysis = aiResult ?? {
@@ -488,7 +487,7 @@ async function buildSearchTerms(report: AccountReport, apiKey: string | null, te
 
 const chg = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(0)}%`);
 
-async function buildCreativeFatigue(report: AccountReport, apiKey: string | null, ads: AdFatigueRow[]): Promise<ReportDoc> {
+async function buildCreativeFatigue(report: AccountReport, apiKey: string | null, base: string, ads: AdFatigueRow[]): Promise<ReportDoc> {
   const currency = report.account.currency;
   const flags = flagFatigue(ads);
   const fatigued = flags.filter((f) => f.fatigued);
@@ -504,7 +503,7 @@ async function buildCreativeFatigue(report: AccountReport, apiKey: string | null
       `- "${f.ad.adName}" (${f.ad.adsetName}): ${money(f.ad.current.spend, currency)}, freq ${f.ad.current.frequency?.toFixed(1) ?? "?"}, CTR ${f.ad.current.ctr.toFixed(2)}% (${chg(f.ctrChangePct)}), CPM ${chg(f.cpmChangePct)}, CPA ${chg(f.cpaChangePct)}${f.fatigued ? " [FATIGUED]" : ""}`,
     ),
   ].join("\n");
-  const aiResult = apiKey ? await aiAnalysis(apiKey, "Creative Fatigue", user) : null;
+  const aiResult = apiKey ? await aiAnalysis(apiKey, base, "Creative Fatigue", user) : null;
 
   const analysis: Analysis = aiResult ?? {
     summary: fatigued.length
@@ -628,7 +627,7 @@ function diagnosePages(rows: LandingPageRow[]): PageDiag[] {
   });
 }
 
-async function buildLandingPages(report: AccountReport, apiKey: string | null, pages: LandingPagesResult): Promise<ReportDoc> {
+async function buildLandingPages(report: AccountReport, apiKey: string | null, base: string, pages: LandingPagesResult): Promise<ReportDoc> {
   const currency = report.account.currency;
   const diags = diagnosePages(pages.rows);
   const totalSessions = pages.rows.reduce((a, r) => a + r.current.sessions, 0);
@@ -649,7 +648,7 @@ async function buildLandingPages(report: AccountReport, apiKey: string | null, p
       `- ${d.row.page} [${d.row.sourceMedium}]: ${Math.round(d.row.current.sessions)} sessions, bounce ${d.row.current.bounceRatePct.toFixed(0)}%${d.bounceJumpPp !== null ? ` (${d.bounceJumpPp >= 0 ? "+" : ""}${d.bounceJumpPp.toFixed(0)}pp)` : ""}, conv ${d.row.current.convRatePct.toFixed(1)}%${d.convDropPp !== null ? ` (${d.convDropPp >= 0 ? "+" : ""}${d.convDropPp.toFixed(1)}pp)` : ""}, rev/session ${d.row.current.revenuePerSession.toFixed(2)}${d.recoverable > 0 ? `, recoverable ~${Math.round(d.recoverable)}` : ""}`,
     ),
   ].join("\n");
-  const aiResult = apiKey ? await aiAnalysis(apiKey, "Landing Page Funnel Diagnostic", user) : null;
+  const aiResult = apiKey ? await aiAnalysis(apiKey, base, "Landing Page Funnel Diagnostic", user) : null;
 
   const analysis: Analysis = aiResult ?? {
     summary: fixOrder.length
@@ -756,16 +755,17 @@ export async function generateReport(
   recipe: string,
   report: AccountReport,
   apiKey: string | null,
+  base: string,
   data: RecipeData = {},
 ): Promise<ReportDoc> {
   switch (recipe) {
     case "search-terms":
-      return buildSearchTerms(report, apiKey, data.terms ?? []);
+      return buildSearchTerms(report, apiKey, base, data.terms ?? []);
     case "creative-fatigue":
-      return buildCreativeFatigue(report, apiKey, data.ads ?? []);
+      return buildCreativeFatigue(report, apiKey, base, data.ads ?? []);
     case "landing-page":
-      return buildLandingPages(report, apiKey, data.pages ?? { property: "", propertyName: "—", rows: [] });
+      return buildLandingPages(report, apiKey, base, data.pages ?? { property: "", propertyName: "—", rows: [] });
     default:
-      return buildAccountAudit(report, apiKey, data.audit ?? null);
+      return buildAccountAudit(report, apiKey, base, data.audit ?? null);
   }
 }
